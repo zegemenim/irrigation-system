@@ -15,6 +15,11 @@ use Livewire\Component;
 
 class IrrigationDashboard extends Component
 {
+    /**
+     * Son telemetri bu süreden eskiyse panel değerleri "eski veri" olarak gösterir. Yalnızca görünümü etkiler.
+     */
+    private const STALE_TELEMETRY_SECONDS = 120;
+
     public string $system_mode = 'auto';
 
     public bool $emergency_stop = false;
@@ -120,7 +125,13 @@ class IrrigationDashboard extends Component
 
     public function render(): View
     {
-        return view('livewire.irrigation-dashboard')
+        $lastTelemetryAt = TelemetryLog::query()->latest('created_at')->first()?->created_at;
+
+        return view('livewire.irrigation-dashboard', [
+            'telemetryAgeLabel' => $lastTelemetryAt?->locale('tr')->diffForHumans(),
+            'telemetryIsStale' => $lastTelemetryAt !== null
+                && $lastTelemetryAt->lt(now()->subSeconds(self::STALE_TELEMETRY_SECONDS)),
+        ])
             ->layout('components.layouts.app', [
                 'title' => 'Sulama Kontrol Paneli',
             ]);
@@ -458,7 +469,7 @@ class IrrigationDashboard extends Component
             'id' => $nextSchedule['schedule']->id,
             'valve' => $this->formatValveLabel($nextSchedule['schedule'], $nextSchedule['starts_at']),
             'starts_at' => $this->formatDateTime($nextSchedule['starts_at']),
-            'starts_for_humans' => $nextSchedule['starts_at']->diffForHumans(),
+            'starts_for_humans' => $nextSchedule['starts_at']->locale('tr')->diffForHumans(),
         ];
     }
 
@@ -577,7 +588,16 @@ class IrrigationDashboard extends Component
         }
 
         $days = collect($schedule->days_of_week ?? [])
-            ->map(fn (string $day): string => ucfirst($day))
+            ->map(fn (string $day): string => match ($day) {
+                'monday' => 'Pzt',
+                'tuesday' => 'Sal',
+                'wednesday' => 'Çar',
+                'thursday' => 'Per',
+                'friday' => 'Cum',
+                'saturday' => 'Cmt',
+                'sunday' => 'Paz',
+                default => $day,
+            })
             ->implode(', ');
 
         return "{$days}, {$schedule->start_time?->format('H:i')} / {$schedule->duration_minutes} dk / {$targetHz}";

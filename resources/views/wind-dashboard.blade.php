@@ -43,6 +43,7 @@
             cursor: pointer; letter-spacing: .01em;
             transition: all .14s ease;
         }
+        @media(max-width:639px){ .pb{ padding:10px 14px; font-size:13px; } }
         .pb:hover { background: rgba(255,255,255,0.1); color: #e2e8f0; }
         .pb.pb-on { border-color: rgba(45,212,191,.5); background: rgba(45,212,191,.12); color: rgb(94,234,212); }
         .pb.pb-co { border-color: rgba(251,191,36,.5); background: rgba(251,191,36,.1); color: rgb(253,224,71); }
@@ -109,6 +110,9 @@
         </div>
     </header>
 
+    {{-- Yükleniyor / boş / eski veri / hata bildirimi --}}
+    <p id="data-notice" role="status" class="rounded-xl border border-slate-400/30 bg-slate-400/10 px-4 py-3 text-sm font-medium text-slate-200">Ölçümler yükleniyor…</p>
+
     {{-- ══════════════════════════════════════════════════ ANLIK STAT KARTLARI --}}
     <section class="grid gap-4 sm:grid-cols-2">
 
@@ -116,7 +120,7 @@
             <div class="pointer-events-none absolute inset-0"
                  style="background:radial-gradient(circle at 100% 0%,rgba(45,212,191,.09) 0%,transparent 60%)"></div>
             <div class="relative">
-                <p class="text-[11px] font-semibold uppercase tracking-widest text-slate-400">Anlık Rüzgar Hızı</p>
+                <p class="text-[11px] font-semibold uppercase tracking-widest text-slate-400"><span class="live-label">Anlık</span> Rüzgar Hızı</p>
                 <div class="mt-3 flex items-baseline gap-2.5">
                     <span id="current-wind-speed" class="text-[60px] font-extrabold leading-none tabular-nums tracking-tight text-white">—</span>
                     <span class="text-2xl font-medium text-teal-300">m/s</span>
@@ -137,7 +141,7 @@
             <div class="pointer-events-none absolute inset-0"
                  style="background:radial-gradient(circle at 100% 0%,rgba(251,191,36,.08) 0%,transparent 60%)"></div>
             <div class="relative">
-                <p class="text-[11px] font-semibold uppercase tracking-widest text-slate-400">Anlık Üretilen Güç</p>
+                <p class="text-[11px] font-semibold uppercase tracking-widest text-slate-400"><span class="live-label">Anlık</span> Üretilen Güç</p>
                 <div class="mt-3 flex items-baseline gap-2.5">
                     <span id="current-generated-power" class="text-[60px] font-extrabold leading-none tabular-nums tracking-tight text-white">—</span>
                     <span class="text-2xl font-medium text-amber-300">W</span>
@@ -503,7 +507,7 @@ function lineOpts(sugMax, unit) {
             x: {
                 grid  : { color: C_GRID }, border: { display: false },
                 ticks : {
-                    color: C_TICK, maxRotation: 0, autoSkip: true, maxTicksLimit: 12, padding: 8,
+                    color: C_TICK, maxRotation: 0, autoSkip: true, maxTicksLimit: window.innerWidth < 640 ? 3 : 12, padding: 8,
                     callback: function(val) {
                         const lbl = this.getLabelForValue(val);
                         const d = new Date(lbl);
@@ -747,11 +751,37 @@ function updLiveCards(last) {
     $id('generated-power-bar').style.width = gp !== null ? `${Math.min((gp/500)*100,100)}%` : '0%';
 }
 
-function setConn(ok, label) {
+function setConn(ok, label, color = null) {
     const dot  = $id('live-dot');
     const text = $id('last-updated');
-    dot.style.background = ok ? '#34d399' : '#f87171';
+    dot.style.background = color ?? (ok ? '#34d399' : '#f87171');
+    dot.classList.toggle('live-dot', ok && color === null);
     text.textContent = label;
+}
+
+// Son ölçüm bu süreden eskiyse kartlar "Anlık" yerine "Son" olarak etiketlenir.
+const STALE_MS = 2 * 60 * 1000;
+const NOTICE_BASE = 'rounded-xl border px-4 py-3 text-sm font-medium ';
+
+function setNotice(message, tone = 'info') {
+    const el = $id('data-notice');
+    el.classList.toggle('hidden', message === null);
+    if (message === null) return;
+    el.className = NOTICE_BASE + ({
+        info : 'border-slate-400/30 bg-slate-400/10 text-slate-200',
+        stale: 'border-amber-400/40 bg-amber-400/10 text-amber-200',
+        error: 'border-red-400/40 bg-red-400/10 text-red-200',
+    })[tone];
+    if (el.textContent !== message) el.textContent = message;
+}
+
+function setLiveLabels(isLive) {
+    document.querySelectorAll('.live-label').forEach(el => { el.textContent = isLive ? 'Anlık' : 'Son'; });
+}
+
+function fmtDate(d) {
+    const p = n => String(n).padStart(2,'0');
+    return `${p(d.getDate())}.${p(d.getMonth()+1)}.${d.getFullYear()} ${p(d.getHours())}:${p(d.getMinutes())}`;
 }
 
 function updLine(chart, labels, vals) {
@@ -796,11 +826,23 @@ async function refresh() {
         }
 
         const last = rows.at(-1);
+        const lastAt  = last ? new Date(last.recorded_at) : null;
+        // Özel aralıkta son kaydın eski olması normaldir; uyarı verilmez.
+        const isStale = lastAt !== null && !customMode && Date.now() - lastAt > STALE_MS;
+
+        setLiveLabels(lastAt !== null && !customMode && !isStale);
         setConn(true, last
-            ? `Son okuma: ${last.timestamp}  ·  ${rows.length.toLocaleString('tr-TR')} kayıt`
-            : 'Kayıt yok');
+            ? `Son okuma: ${isStale || customMode ? fmtDate(lastAt) : last.timestamp}  ·  ${rows.length.toLocaleString('tr-TR')} kayıt`
+            : 'Kayıt yok', last ? (isStale ? '#fbbf24' : null) : '#94a3b8');
+
+        if (!last && !customMode && selMinutes === 0) setNotice('Henüz rüzgâr ölçümü alınmadı.');
+        else if (!last) setNotice('Seçilen dönemde ölçüm yok. Daha geniş bir dönem seçmeyi deneyin; aşağıdaki istatistikler bu döneme ait değildir.');
+        else if (isStale) setNotice(`Veri eski: sensörden son ölçüm ${fmtDate(lastAt)} tarihinde geldi.`, 'stale');
+        else setNotice(null);
     } catch {
+        setLiveLabels(false);
         setConn(false, 'Bağlantı hatası');
+        setNotice('Sunucudan veri alınamadı. Ekrandaki değerler güncel olmayabilir; 5 saniyede bir yeniden deneniyor.', 'error');
     }
 }
 
