@@ -1,4 +1,6 @@
 <main wire:poll.5s="refreshDashboard" class="min-h-screen overflow-hidden bg-[radial-gradient(circle_at_top_left,#1e1b4b_0,#0f172a_34rem,#020617_100%)]">
+    <x-connection-alert />
+
     <div class="mx-auto flex min-h-screen w-full max-w-7xl flex-col px-4 py-4 sm:px-6 lg:px-8">
 
         {{-- Header --}}
@@ -31,25 +33,25 @@
 
         {{-- Notice --}}
         @if ($notice)
-            <div class="mt-4 rounded-lg border px-4 py-3 text-sm font-medium {{ $notice_tone === 'danger' ? 'border-red-400/40 bg-red-500/15 text-red-100' : 'border-emerald-300/40 bg-emerald-400/15 text-emerald-100' }}">
+            <div role="status" class="mt-4 rounded-lg border px-4 py-3 text-sm font-medium {{ $notice_tone === 'danger' ? 'border-red-400/40 bg-red-500/15 text-red-100' : 'border-emerald-300/40 bg-emerald-400/15 text-emerald-100' }}">
                 {{ $notice }}
             </div>
         @endif
 
         {{-- Quick Controls --}}
-        <section class="mt-6 flex flex-wrap gap-3">
-            <button type="button" wire:click="allOn" class="inline-flex h-12 items-center gap-2 rounded-lg bg-amber-500 px-5 text-sm font-bold text-slate-950 transition hover:bg-amber-400">
-                <span>☀️</span> Tümünü Aç
+        <section class="mt-6 grid grid-cols-2 gap-3 sm:flex sm:flex-wrap">
+            <button type="button" wire:click="allOn" class="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-amber-500 px-5 text-sm font-bold text-slate-950 transition hover:bg-amber-400">
+                <span>☀️</span> <x-action-label target="allOn">Tümünü Aç</x-action-label>
             </button>
-            <button type="button" wire:click="allOff" wire:confirm="Tüm projektörler kapatılsın mı?" class="inline-flex h-12 items-center gap-2 rounded-lg bg-slate-700 px-5 text-sm font-bold text-white transition hover:bg-slate-600">
-                <span>🌑</span> Tümünü Kapat
+            <button type="button" wire:click="allOff" wire:confirm="Tüm projektörler kapatılsın mı?" class="inline-flex h-12 items-center justify-center gap-2 rounded-lg bg-slate-700 px-5 text-sm font-bold text-white transition hover:bg-slate-600">
+                <span>🌑</span> <x-action-label target="allOff">Tümünü Kapat</x-action-label>
             </button>
         </section>
 
         {{-- Relay Cards --}}
-        <section class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <section class="mt-6 grid grid-cols-2 gap-3 sm:gap-4 lg:grid-cols-4">
             @foreach ($relays as $relay)
-                <article class="relative overflow-hidden rounded-lg border p-5 transition {{ $relay['is_active'] ? 'border-amber-300/70 bg-amber-300/10 shadow-lg shadow-amber-950/30' : 'border-white/10 bg-slate-950/45 hover:bg-slate-900/70' }}">
+                <article class="relative overflow-hidden rounded-lg border p-4 transition sm:p-5 {{ $relay['is_active'] ? 'border-amber-300/70 bg-amber-300/10 shadow-lg shadow-amber-950/30' : 'border-white/10 bg-slate-950/45 hover:bg-slate-900/70' }}">
                     {{-- Glow effect when active --}}
                     @if ($relay['is_active'])
                         <div class="absolute inset-0 bg-[radial-gradient(circle_at_top,rgba(251,191,36,0.15),transparent_65%)]"></div>
@@ -68,7 +70,7 @@
                             <span class="inline-flex rounded-lg px-2.5 py-1 text-xs font-bold uppercase {{ $relay['is_active'] ? 'bg-amber-300 text-slate-950' : 'bg-slate-800 text-slate-300' }}">
                                 {{ $relay['is_active'] ? 'Açık' : 'Kapalı' }}
                             </span>
-                            <p class="mt-2 text-xs text-slate-500">{{ $relay['last_activated_at'] ?? 'Henüz açılmadı' }}</p>
+                            <p class="mt-2 min-h-8 text-xs text-slate-400">{{ $relay['last_activated_at'] ? 'Açılma: '.$relay['last_activated_at'] : '' }}</p>
                         </div>
 
                         <button
@@ -76,7 +78,7 @@
                             wire:click="toggleRelay({{ $relay['id'] }})"
                             class="inline-flex h-11 w-full items-center justify-center rounded-lg text-sm font-bold transition {{ $relay['is_active'] ? 'bg-amber-500 text-slate-950 hover:bg-amber-400' : 'bg-slate-700 text-white hover:bg-slate-600' }}"
                         >
-                            {{ $relay['is_active'] ? 'Kapat' : 'Aç' }}
+                            <x-action-label target="toggleRelay({{ $relay['id'] }})">{{ $relay['is_active'] ? 'Kapat' : 'Aç' }}</x-action-label>
                         </button>
                     </div>
                 </article>
@@ -89,7 +91,25 @@
                 <p class="text-sm font-medium text-amber-200">Hareket Sensörleri</p>
                 <h2 class="mt-0.5 text-lg font-semibold text-white">Son hareket kayıtları</h2>
             </div>
-            <div class="overflow-x-auto">
+            <div class="divide-y divide-white/10 md:hidden">
+                @forelse ($recent_motion_logs as $log)
+                    <div class="px-5 py-3 text-sm">
+                        <div class="flex items-center justify-between gap-3">
+                            <span class="font-medium text-white">{{ $log['sensor_name'] }}</span>
+                            <span class="shrink-0 rounded-md px-2 py-1 text-xs font-bold {{ $log['motion_detected'] ? 'bg-amber-400/20 text-amber-300' : 'bg-slate-700/60 text-slate-300' }}">
+                                {{ $log['motion_detected'] ? 'Hareket var' : 'Sakin' }}
+                            </span>
+                        </div>
+                        <p class="mt-1 text-slate-400">{{ $log['created_at'] }}</p>
+                        @if (! empty($log['triggered_relay_numbers']))
+                            <p class="mt-1 text-amber-200">Tetiklenen: Röle {{ implode(', ', $log['triggered_relay_numbers']) }}</p>
+                        @endif
+                    </div>
+                @empty
+                    <p class="px-5 py-8 text-center text-sm text-slate-400">Henüz hareket kaydı yok.</p>
+                @endforelse
+            </div>
+            <div class="hidden overflow-x-auto md:block">
                 <table class="w-full min-w-[640px] text-left text-sm">
                     <thead class="bg-slate-950/50 text-slate-300">
                         <tr>

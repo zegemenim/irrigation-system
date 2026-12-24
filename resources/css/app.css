@@ -9,6 +9,13 @@
         'Segoe UI Symbol', 'Noto Color Emoji';
 }
 
+@layer base {
+    input,
+    select {
+        color-scheme: dark;
+    }
+}
+
 @layer components {
     .field-row {
         display: block;
@@ -26,6 +33,12 @@
 
     .field-row-delay {
         animation-delay: 0.45s;
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .field-row-active {
+        animation: none;
     }
 }
 
