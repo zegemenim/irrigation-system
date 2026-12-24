@@ -23,7 +23,10 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         RateLimiter::for('irrigation-device', function (Request $request): Limit {
-            return Limit::perMinute(60)->by($request->ip());
+            // Sulama cihazının kendi kotası var; açık paneller dolu olsa da durdurma komutunu alabilmeli.
+            $bucket = $request->routeIs('api.v1.irrigation.sync') ? 'irrigation-sync|' : '';
+
+            return Limit::perMinute(60)->by($bucket.$request->ip());
         });
     }
 }
