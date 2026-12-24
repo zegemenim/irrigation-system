@@ -32,7 +32,8 @@ class SyncIrrigationRequest extends FormRequest
     public function rules(): array
     {
         return [
-            'pressure_bar' => ['required', 'numeric', 'min:0', 'max:16'],
+            // Üst sınır bilerek yok: aşırı basınç 422 yerine FORCE_STOP almalı (bkz. BuildIrrigationSyncResponse).
+            'pressure_bar' => ['required', 'numeric', 'min:0'],
             'temperature_celsius' => ['sometimes', 'nullable', 'numeric', 'min:-40', 'max:85'],
             'humidity_percent' => ['sometimes', 'nullable', 'numeric', 'min:0', 'max:100'],
             'inverter_hz' => ['required', 'numeric', 'min:0', 'max:80'],

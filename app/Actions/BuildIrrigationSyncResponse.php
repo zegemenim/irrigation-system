@@ -10,6 +10,11 @@ use Carbon\CarbonImmutable;
 
 class BuildIrrigationSyncResponse
 {
+    /**
+     * Ayarlanan sınır ne olursa olsun bu basıncın üstünde sistem durdurulur.
+     */
+    private const ABSOLUTE_MAX_PRESSURE_BAR = 16.0;
+
     public function __construct(public ResolveActiveIrrigationSchedule $resolveActiveSchedule) {}
 
     /**
@@ -30,7 +35,7 @@ class BuildIrrigationSyncResponse
 
         $maxSafePressureBar = $this->maxSafePressureBar();
         $emergencyStop = SystemSetting::boolValue('emergency_stop');
-        $pressureShutdown = $telemetry['pressure_bar'] > $maxSafePressureBar;
+        $pressureShutdown = $telemetry['pressure_bar'] > min($maxSafePressureBar, self::ABSOLUTE_MAX_PRESSURE_BAR);
         $drainMode = SystemSetting::boolValue('drain_mode');
 
         if ($emergencyStop) {

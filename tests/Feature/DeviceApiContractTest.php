@@ -295,7 +295,6 @@ describe('POST /api/v1/irrigation/sync', function () {
             ->assertJsonValidationErrors($field);
     })->with([
         ['pressure_bar', -0.1],
-        ['pressure_bar', 16.1],
         ['temperature_celsius', 85.1],
         ['humidity_percent', 100.1],
         ['inverter_hz', 80.1],
