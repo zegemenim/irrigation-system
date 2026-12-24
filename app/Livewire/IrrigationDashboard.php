@@ -128,6 +128,7 @@ class IrrigationDashboard extends Component
         $lastTelemetryAt = TelemetryLog::query()->latest('created_at')->first()?->created_at;
 
         return view('livewire.irrigation-dashboard', [
+            'isStopped' => $this->isStopped(),
             'telemetryAgeLabel' => $lastTelemetryAt?->locale('tr')->diffForHumans(),
             'telemetryIsStale' => $lastTelemetryAt !== null
                 && $lastTelemetryAt->lt(now()->subSeconds(self::STALE_TELEMETRY_SECONDS)),
@@ -189,7 +190,7 @@ class IrrigationDashboard extends Component
                 'valve_number' => $valve->valve_number,
                 'name' => $valve->name,
                 'is_active' => $valve->is_active,
-                'is_auto_active' => $this->system_mode === 'auto' && $activeValveNumber === $valve->valve_number,
+                'is_auto_active' => ! $this->isStopped() && $this->system_mode === 'auto' && $activeValveNumber === $valve->valve_number,
                 'last_activated_at' => $this->formatDateTime($valve->last_activated_at),
                 'humidity_percent' => $latestTelemetry?->humidity_percent,
             ])
@@ -216,6 +217,13 @@ class IrrigationDashboard extends Component
 
         if ($this->emergency_stop) {
             $this->showNotice('Acil durdurma aktifken valf açılamaz.', 'danger');
+            $this->loadDashboardData();
+
+            return;
+        }
+
+        if (SystemSetting::boolValue('pressure_safety_tripped')) {
+            $this->showNotice('Basınç emniyeti devrede. Önce basıncı kontrol edip sistemi yeniden başlatın.', 'danger');
             $this->loadDashboardData();
 
             return;
@@ -412,6 +420,14 @@ class IrrigationDashboard extends Component
     public function refreshDashboard(): void
     {
         $this->loadDashboardData();
+    }
+
+    /**
+     * Cihaza şu anda FORCE_STOP gidip gitmediğini söyler. Tahliye, basınç kapanmasında da motorsuz çalışır.
+     */
+    private function isStopped(): bool
+    {
+        return $this->emergency_stop || ($this->pressure_safety_tripped && ! $this->drain_mode);
     }
 
     /**

@@ -29,8 +29,8 @@
 
             <div class="flex flex-wrap items-center gap-3">
                 <span class="inline-flex items-center gap-2 rounded-lg border border-white/10 bg-white/10 px-3 py-2 text-sm font-semibold text-white">
-                    <span class="h-2.5 w-2.5 rounded-full {{ $pressure_safety_tripped || $emergency_stop ? 'bg-red-400' : ($drain_mode ? 'bg-indigo-300' : ($system_mode === 'manual' ? 'bg-amber-300' : 'bg-emerald-300')) }}"></span>
-                    {{ $pressure_safety_tripped ? 'Basınç emniyeti' : ($emergency_stop ? 'Acil durdurma' : ($drain_mode ? 'Tahliye modu' : ($system_mode === 'manual' ? 'Manuel kontrol' : 'Otomatik sulama'))) }}
+                    <span class="h-2.5 w-2.5 rounded-full {{ $isStopped ? 'bg-red-400' : ($drain_mode ? 'bg-indigo-300' : ($system_mode === 'manual' ? 'bg-amber-300' : 'bg-emerald-300')) }}"></span>
+                    {{ $emergency_stop ? 'Acil durdurma' : ($isStopped ? 'Basınç emniyeti' : ($drain_mode ? 'Tahliye modu' : ($system_mode === 'manual' ? 'Manuel kontrol' : 'Otomatik sulama'))) }}
                 </span>
 
                 <a href="#hizli-kontrol" class="inline-flex items-center justify-center rounded-lg border border-white/10 bg-white/10 px-4 py-2 text-sm font-semibold text-white transition hover:bg-white/15 xl:hidden">
@@ -78,8 +78,14 @@
                                 Kapanma zamanı {{ $pressure_safety_tripped_at }}.
                             @endif
                         </p>
+                        <p class="mt-1 text-sm text-red-100">
+                            Basınç düşse de sistem siz yeniden başlatana kadar kapalı kalır.
+                            @if ($drain_mode)
+                                Şu an yalnızca tahliye vanası açık, motor çalışmaz.
+                            @endif
+                        </p>
                     </div>
-                    <button type="button" wire:click="resumeAutomation" class="inline-flex h-11 items-center justify-center rounded-lg bg-red-100 px-4 text-sm font-black text-red-950 transition hover:bg-white">
+                    <button type="button" wire:click="resumeAutomation" wire:confirm="Sistem otomatik modda yeniden başlayacak. Saati gelen program varsa pompa hemen çalışabilir. Basıncı kontrol ettiniz mi?" class="inline-flex h-11 items-center justify-center rounded-lg bg-red-100 px-4 text-sm font-black text-red-950 transition hover:bg-white">
                         <x-action-label target="resumeAutomation">Kontrol edildi, devam et</x-action-label>
                     </button>
                 </div>
@@ -160,7 +166,7 @@
                                                 <p class="mt-2 text-sm text-slate-400">Açılma: {{ $valve['last_activated_at'] }}</p>
                                             @endif
                                         </div>
-                                        <button type="button" wire:click="toggleValve({{ $valve['id'] }})" @disabled($system_mode === 'auto' || $emergency_stop) class="inline-flex h-12 min-w-28 items-center justify-center rounded-lg px-4 text-sm font-bold text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-45 {{ $isManualActive ? 'bg-cyan-600 hover:bg-cyan-500' : 'bg-slate-700 hover:bg-slate-600' }}">
+                                        <button type="button" wire:click="toggleValve({{ $valve['id'] }})" @disabled($system_mode === 'auto' || $isStopped) class="inline-flex h-12 min-w-28 items-center justify-center rounded-lg px-4 text-sm font-bold text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-45 {{ $isManualActive ? 'bg-cyan-600 hover:bg-cyan-500' : 'bg-slate-700 hover:bg-slate-600' }}">
                                             <x-action-label target="toggleValve({{ $valve['id'] }})">{{ $isManualActive ? 'Kapat' : 'Aç' }}</x-action-label>
                                         </button>
                                     </div>
@@ -256,8 +262,8 @@
                     <div class="mt-4 space-y-3">
                         <div class="rounded-lg bg-slate-950/55 p-3">
                             <p class="text-sm text-slate-400">Şu an</p>
-                            <p class="mt-1 font-semibold text-white">{{ $active_schedule['valve'] ?? 'Aktif sulama yok' }}</p>
-                            @if ($active_schedule)
+                            <p class="mt-1 font-semibold text-white">{{ $isStopped ? 'Sistem durduruldu' : ($active_schedule['valve'] ?? 'Aktif sulama yok') }}</p>
+                            @if ($active_schedule && ! $isStopped)
                                 <p class="mt-1 text-sm text-cyan-200">{{ $active_schedule['remaining_minutes'] }} dk kaldı</p>
                             @endif
                         </div>
