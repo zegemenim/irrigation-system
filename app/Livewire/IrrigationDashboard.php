@@ -282,15 +282,16 @@ class IrrigationDashboard extends Component
 
         $drainValveId = $this->savedDrainValveId();
 
-        if ($drainValveId === null) {
+        if (! $this->drain_mode && $drainValveId === null) {
             $this->showNotice('Önce otomasyon ayarlarından bir tahliye vanası belirleyin.', 'warning');
             return;
         }
 
         $newMode = ! $this->drain_mode;
-        SystemSetting::put('drain_mode', $newMode);
 
         if ($newMode) {
+            SystemSetting::put('drain_mode', true);
+
             // Sistemi manuel moda al
             SystemSetting::put('system_mode', 'manual');
 
@@ -308,13 +309,14 @@ class IrrigationDashboard extends Component
 
             $this->showNotice('Tahliye modu aktif! Tahliye vanası açıldı (Motor çalışmayacak).', 'success');
         } else {
-            // Tahliye vanasını kapat
-            Valve::query()->where('id', $drainValveId)->update([
+            // Ayar tahliye sırasında değişmiş olabilir: tüm vanaları kapat, motor engelini ancak sonra kaldır
+            Valve::query()->update([
                 'is_active' => false,
                 'last_activated_at' => null,
             ]);
+            SystemSetting::put('drain_mode', false);
 
-            $this->showNotice('Tahliye modu kapatıldı. Vana kapatıldı.', 'success');
+            $this->showNotice('Tahliye modu kapatıldı. Vanalar kapatıldı.', 'success');
         }
 
         $this->loadDashboardData();
