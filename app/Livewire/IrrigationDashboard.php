@@ -28,11 +28,11 @@ class IrrigationDashboard extends Component
     /**
      * Form alanları yazıldığı gibi (metin olarak) saklanır; sayıya çevrilirse yenileme, yarım yazılmış "5." değerini siler.
      */
-    public string|float|null $max_safe_pressure_bar = null;
+    public string $max_safe_pressure_bar = '';
 
-    public string|float|null $default_target_hz = null;
+    public string $default_target_hz = '';
 
-    public string|float|null $manual_target_hz = null;
+    public string $manual_target_hz = '';
 
     /**
      * Ayarların veritabanındaki son hali. Form alanı bundan farklıysa kullanıcı onu değiştirmiş ama kaydetmemiştir.
@@ -449,7 +449,7 @@ class IrrigationDashboard extends Component
 
         foreach ($settings as $field => $value) {
             if (! $this->isEdited($field)) {
-                $this->{$field} = $value;
+                $this->{$field} = is_float($value) ? (string) $value : $value;
             }
         }
 
