@@ -15,14 +15,7 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        User::query()->updateOrCreate(
-            ['email' => 'zegemenim@gmail.com'],
-            [
-                'name' => 'Test User',
-                'password' => Hash::make('password'),
-                'is_admin' => true,
-            ],
-        );
+        $this->createAdminUser();
 
         foreach ([
             1 => '1. Bölme - En Alt Bölme',
@@ -62,6 +55,30 @@ class DatabaseSeeder extends Seeder
         SystemSetting::query()->updateOrCreate(
             ['key' => 'manual_target_hz'],
             ['value' => (string) config('irrigation.manual_target_hz')],
+        );
+    }
+
+    /**
+     * Yönetici bilgileri yalnızca ortamdan gelir; eksikse hesap açılmaz, var olan hesap değiştirilmez.
+     */
+    private function createAdminUser(): void
+    {
+        $email = config('irrigation.admin.email');
+        $password = config('irrigation.admin.password');
+
+        if (blank($email) || blank($password)) {
+            $this->command?->warn('ADMIN_EMAIL veya ADMIN_PASSWORD tanımlı değil; yönetici hesabı oluşturulmadı.');
+
+            return;
+        }
+
+        User::query()->firstOrCreate(
+            ['email' => $email],
+            [
+                'name' => 'Yönetici',
+                'password' => Hash::make($password),
+                'is_admin' => true,
+            ],
         );
     }
 }

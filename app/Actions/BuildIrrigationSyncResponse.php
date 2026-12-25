@@ -10,6 +10,11 @@ use Carbon\CarbonImmutable;
 
 class BuildIrrigationSyncResponse
 {
+    /**
+     * Ayarlanan sınır ne olursa olsun bu basıncın üstünde sistem durdurulur.
+     */
+    private const ABSOLUTE_MAX_PRESSURE_BAR = 16.0;
+
     public function __construct(public ResolveActiveIrrigationSchedule $resolveActiveSchedule) {}
 
     /**
@@ -30,7 +35,7 @@ class BuildIrrigationSyncResponse
 
         $maxSafePressureBar = $this->maxSafePressureBar();
         $emergencyStop = SystemSetting::boolValue('emergency_stop');
-        $pressureShutdown = $telemetry['pressure_bar'] > $maxSafePressureBar;
+        $pressureShutdown = $telemetry['pressure_bar'] > min($maxSafePressureBar, self::ABSOLUTE_MAX_PRESSURE_BAR);
         $drainMode = SystemSetting::boolValue('drain_mode');
 
         if ($emergencyStop) {
@@ -48,6 +53,15 @@ class BuildIrrigationSyncResponse
                 emergencyStop: false,
                 pressureShutdown: true,
                 pressureBar: $telemetry['pressure_bar'],
+            );
+        }
+
+        if (! $drainMode && SystemSetting::boolValue('pressure_safety_tripped')) {
+            return $this->forceStopResponse(
+                maxSafePressureBar: $maxSafePressureBar,
+                emergencyStop: false,
+                pressureShutdown: true,
+                pressureBar: null,
             );
         }
 
@@ -89,16 +103,17 @@ class BuildIrrigationSyncResponse
     }
 
     /**
+     * @param  float|null  $pressureBar  Kapanmayı başlatan ölçüm; önceki kapanma sürüyorsa null verilir ve kayıt ezilmez.
      * @return array{status: string, command: string, mode: string, target_hz: float, set_valves: array<int, bool>, safety: array{max_pressure_bar: float, emergency_stop: bool, pressure_shutdown: bool, shutdown_reason: string|null}, active_schedule: null}
      */
-    private function forceStopResponse(float $maxSafePressureBar, bool $emergencyStop, bool $pressureShutdown, float $pressureBar): array
+    private function forceStopResponse(float $maxSafePressureBar, bool $emergencyStop, bool $pressureShutdown, ?float $pressureBar): array
     {
         Valve::query()->update([
             'is_active' => false,
             'last_activated_at' => null,
         ]);
 
-        if ($pressureShutdown) {
+        if ($pressureShutdown && $pressureBar !== null) {
             $this->recordPressureSafetyTrip($pressureBar, $maxSafePressureBar);
         }
 

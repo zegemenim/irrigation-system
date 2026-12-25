@@ -1,7 +1,23 @@
 #!/bin/bash
 set -e
 
-DOMAIN="irrigation.zegemenim.com.tr"
+if [ "$#" -ne 2 ]; then
+    echo "Kullanım: $0 <alan-adi> <ssl-bildirim-epostasi>" >&2
+    exit 1
+fi
+
+DOMAIN="$1"
+SSL_EMAIL="$2"
+
+# Alan adı kök yetkisiyle yazılan Nginx ayarına girdiği için yalnızca geçerli karakterlere izin verilir.
+if [[ ! "$DOMAIN" =~ ^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$ ]]; then
+    echo "Geçersiz alan adı." >&2
+    exit 1
+fi
+if [[ ! "$SSL_EMAIL" =~ ^[^[:space:]@-][^[:space:]@]*@[^[:space:]@]+$ ]]; then
+    echo "Geçersiz e-posta adresi." >&2
+    exit 1
+fi
 
 echo "🔧 Sunucu yapılandırması başlatılıyor..."
 
@@ -37,6 +53,6 @@ sudo systemctl restart nginx
 
 # 4. Let's Encrypt SSL Kurulumu
 echo "🔒 SSL Sertifikası kuruluyor..."
-sudo certbot --nginx -d $DOMAIN --non-interactive --agree-tos -m admin@zegemenim.com.tr || echo "⚠️ SSL kurulumu başarısız oldu. Manuel olarak 'sudo certbot --nginx -d $DOMAIN' çalıştırın."
+sudo certbot --nginx -d $DOMAIN --non-interactive --agree-tos -m "$SSL_EMAIL" || echo "⚠️ SSL kurulumu başarısız oldu. Manuel olarak 'sudo certbot --nginx -d $DOMAIN' çalıştırın."
 
 echo "✅ Kurulum tamamlandı! Sitenize https://$DOMAIN adresinden ulaşabilirsiniz."
