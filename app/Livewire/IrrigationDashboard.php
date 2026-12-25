@@ -11,6 +11,7 @@ use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Illuminate\Contracts\View\View;
 use Illuminate\Support\Collection;
+use Livewire\Attributes\Locked;
 use Livewire\Component;
 
 class IrrigationDashboard extends Component
@@ -24,11 +25,22 @@ class IrrigationDashboard extends Component
 
     public bool $emergency_stop = false;
 
-    public float $max_safe_pressure_bar = 6.0;
+    /**
+     * Form alanları yazıldığı gibi (metin olarak) saklanır; sayıya çevrilirse yenileme, yarım yazılmış "5." değerini siler.
+     */
+    public string|float|null $max_safe_pressure_bar = null;
 
-    public float $default_target_hz = 50.0;
+    public string|float|null $default_target_hz = null;
 
-    public float $manual_target_hz = 45.0;
+    public string|float|null $manual_target_hz = null;
+
+    /**
+     * Ayarların veritabanındaki son hali. Form alanı bundan farklıysa kullanıcı onu değiştirmiş ama kaydetmemiştir.
+     *
+     * @var array{max_safe_pressure_bar: float, default_target_hz: float, manual_target_hz: float, drain_valve_id: ?int}|array{}
+     */
+    #[Locked]
+    public array $saved_settings = [];
 
     public float $current_pressure = 0.0;
 
@@ -128,6 +140,7 @@ class IrrigationDashboard extends Component
         $lastTelemetryAt = TelemetryLog::query()->latest('created_at')->first()?->created_at;
 
         return view('livewire.irrigation-dashboard', [
+            'hasUnsavedSettings' => $this->hasUnsavedSettings(),
             'isStopped' => $this->isStopped(),
             'telemetryAgeLabel' => $lastTelemetryAt?->locale('tr')->diffForHumans(),
             'telemetryIsStale' => $lastTelemetryAt !== null
@@ -142,16 +155,13 @@ class IrrigationDashboard extends Component
     {
         $this->system_mode = SystemSetting::value('system_mode', 'auto') === 'manual' ? 'manual' : 'auto';
         $this->emergency_stop = SystemSetting::boolValue('emergency_stop');
-        $this->max_safe_pressure_bar = SystemSetting::floatValue('max_safe_pressure_bar', (float) config('irrigation.max_safe_pressure_bar'));
-        $this->default_target_hz = SystemSetting::floatValue('default_target_hz', (float) config('irrigation.default_target_hz'));
-        $this->manual_target_hz = SystemSetting::floatValue('manual_target_hz', (float) config('irrigation.manual_target_hz'));
+        $this->loadAutomationSettings();
         $this->pressure_safety_tripped = SystemSetting::boolValue('pressure_safety_tripped');
         $this->pressure_safety_pressure_bar = SystemSetting::floatValue('pressure_safety_pressure_bar', 0.0) ?: null;
-        $this->pressure_safety_limit_bar = SystemSetting::floatValue('pressure_safety_limit_bar', $this->max_safe_pressure_bar);
+        $this->pressure_safety_limit_bar = SystemSetting::floatValue('pressure_safety_limit_bar', $this->saved_settings['max_safe_pressure_bar']);
         $this->pressure_safety_tripped_at = $this->formatDateTimeFromString(SystemSetting::value('pressure_safety_tripped_at'));
         
         $this->drain_mode = SystemSetting::boolValue('drain_mode');
-        $this->drain_valve_id = (int) SystemSetting::value('drain_valve_id') ?: null;
 
         $latestTelemetry = TelemetryLog::query()
             ->latest('created_at')
@@ -270,7 +280,9 @@ class IrrigationDashboard extends Component
             return;
         }
 
-        if ($this->drain_valve_id === null) {
+        $drainValveId = $this->savedDrainValveId();
+
+        if ($drainValveId === null) {
             $this->showNotice('Önce otomasyon ayarlarından bir tahliye vanası belirleyin.', 'warning');
             return;
         }
@@ -289,7 +301,7 @@ class IrrigationDashboard extends Component
             ]);
 
             // Tahliye vanasını aç
-            Valve::query()->where('id', $this->drain_valve_id)->update([
+            Valve::query()->where('id', $drainValveId)->update([
                 'is_active' => true,
                 'last_activated_at' => now(),
             ]);
@@ -297,7 +309,7 @@ class IrrigationDashboard extends Component
             $this->showNotice('Tahliye modu aktif! Tahliye vanası açıldı (Motor çalışmayacak).', 'success');
         } else {
             // Tahliye vanasını kapat
-            Valve::query()->where('id', $this->drain_valve_id)->update([
+            Valve::query()->where('id', $drainValveId)->update([
                 'is_active' => false,
                 'last_activated_at' => null,
             ]);
@@ -322,6 +334,7 @@ class IrrigationDashboard extends Component
         SystemSetting::put('manual_target_hz', round((float) $validated['manual_target_hz'], 2));
         SystemSetting::put('drain_valve_id', $validated['drain_valve_id'] ?? '');
 
+        $this->saved_settings = [];
         $this->showNotice('Otomasyon ayarları kaydedildi.');
         $this->loadDashboardData();
     }
@@ -420,6 +433,52 @@ class IrrigationDashboard extends Component
     public function refreshDashboard(): void
     {
         $this->loadDashboardData();
+    }
+
+    /**
+     * Kullanıcının değiştirip henüz kaydetmediği alanlara dokunmadan ayarları yeniler.
+     */
+    private function loadAutomationSettings(): void
+    {
+        $settings = [
+            'max_safe_pressure_bar' => SystemSetting::floatValue('max_safe_pressure_bar', (float) config('irrigation.max_safe_pressure_bar')),
+            'default_target_hz' => SystemSetting::floatValue('default_target_hz', (float) config('irrigation.default_target_hz')),
+            'manual_target_hz' => SystemSetting::floatValue('manual_target_hz', (float) config('irrigation.manual_target_hz')),
+            'drain_valve_id' => $this->savedDrainValveId(),
+        ];
+
+        foreach ($settings as $field => $value) {
+            if (! $this->isEdited($field)) {
+                $this->{$field} = $value;
+            }
+        }
+
+        $this->saved_settings = $settings;
+    }
+
+    private function hasUnsavedSettings(): bool
+    {
+        return collect($this->saved_settings)->keys()->contains(fn (string $field): bool => $this->isEdited($field));
+    }
+
+    private function isEdited(string $field): bool
+    {
+        if ($this->saved_settings === []) {
+            return false;
+        }
+
+        $current = $this->{$field};
+        $saved = $this->saved_settings[$field];
+
+        // JSON'dan 4.0 yerine 4 dönebildiği için sayılar float olarak karşılaştırılır.
+        return is_numeric($current) && is_numeric($saved)
+            ? (float) $current !== (float) $saved
+            : $current !== $saved;
+    }
+
+    private function savedDrainValveId(): ?int
+    {
+        return (int) SystemSetting::value('drain_valve_id') ?: null;
     }
 
     /**

@@ -73,7 +73,7 @@
                         <p class="text-sm font-bold uppercase text-red-200">Basınçtan dolayı sistem kapandı</p>
                         <p class="mt-1 text-sm text-red-100">
                             Ölçülen basınç {{ number_format($pressure_safety_pressure_bar ?? $current_pressure, 2) }} bar.
-                            Limit {{ number_format($pressure_safety_limit_bar ?? $max_safe_pressure_bar, 2) }} bar.
+                            Limit {{ number_format($pressure_safety_limit_bar ?? $saved_settings['max_safe_pressure_bar'], 2) }} bar.
                             @if ($pressure_safety_tripped_at)
                                 Kapanma zamanı {{ $pressure_safety_tripped_at }}.
                             @endif
@@ -179,8 +179,8 @@
                 <section class="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
                     <article class="rounded-lg border border-white/10 bg-white/[0.07] p-4 backdrop-blur">
                         <p class="text-sm text-slate-400">Basınç</p>
-                        <p class="mt-2 text-3xl font-semibold {{ $current_pressure > $max_safe_pressure_bar ? 'text-red-300' : ($telemetryIsStale ? 'text-slate-400' : 'text-white') }}">{{ $hasTelemetry ? number_format($current_pressure, 2) : '—' }}</p>
-                        <p class="text-sm text-slate-400">bar / limit {{ number_format($max_safe_pressure_bar, 1) }}</p>
+                        <p class="mt-2 text-3xl font-semibold {{ $current_pressure > $saved_settings['max_safe_pressure_bar'] ? 'text-red-300' : ($telemetryIsStale ? 'text-slate-400' : 'text-white') }}">{{ $hasTelemetry ? number_format($current_pressure, 2) : '—' }}</p>
+                        <p class="text-sm text-slate-400">bar / limit {{ number_format($saved_settings['max_safe_pressure_bar'], 1) }}</p>
                     </article>
                     <article class="rounded-lg border border-white/10 bg-white/[0.07] p-4 backdrop-blur">
                         <p class="text-sm text-slate-400">İnverter</p>
@@ -252,6 +252,9 @@
                             @error('drain_valve_id') <span class="mt-1 block text-sm text-red-300">{{ $message }}</span> @enderror
                         </label>
                     </div>
+                    @if ($hasUnsavedSettings)
+                        <p role="status" class="mt-4 text-sm font-semibold text-amber-200">Kaydedilmemiş değişiklik var. Sistem kayıtlı değerlerle çalışıyor.</p>
+                    @endif
                     <button type="submit" class="mt-5 inline-flex h-12 w-full items-center justify-center rounded-lg bg-teal-500 px-4 text-sm font-bold text-slate-950 transition hover:bg-teal-400">
                         <x-action-label target="saveAutomationSettings">Ayarları kaydet</x-action-label>
                     </button>
@@ -331,7 +334,7 @@
 
                     <label class="block">
                         <span class="text-sm font-medium text-slate-300">Bu program için Hz</span>
-                        <input type="number" min="0" max="55" step="0.1" wire:model="schedule_target_hz" placeholder="{{ number_format($default_target_hz, 1) }}" class="mt-1 block h-11 w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-300">
+                        <input type="number" min="0" max="55" step="0.1" wire:model="schedule_target_hz" placeholder="{{ number_format($saved_settings['default_target_hz'], 1) }}" class="mt-1 block h-11 w-full rounded-lg border border-white/10 bg-slate-950/70 px-3 text-white outline-none transition placeholder:text-slate-600 focus:border-cyan-300">
                         <span class="mt-1 block text-xs text-slate-400">Boş kalırsa otomatik varsayılan kullanılır. Üst sınır 55 Hz.</span>
                         @error('schedule_target_hz') <span class="mt-1 block text-sm text-red-300">{{ $message }}</span> @enderror
                     </label>
