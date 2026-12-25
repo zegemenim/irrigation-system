@@ -7,4 +7,10 @@ return [
     'default_target_hz' => (float) env('IRRIGATION_DEFAULT_TARGET_HZ', 50.0),
     'manual_target_hz' => (float) env('IRRIGATION_MANUAL_TARGET_HZ', 45.0),
     'max_target_hz' => (float) env('IRRIGATION_MAX_TARGET_HZ', 55.0),
+
+    // Yalnızca DatabaseSeeder ilk yönetici hesabını oluştururken kullanır.
+    'admin' => [
+        'email' => env('ADMIN_EMAIL'),
+        'password' => env('ADMIN_PASSWORD'),
+    ],
 ];

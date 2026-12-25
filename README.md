@@ -7,7 +7,7 @@ Tarladaki sulama vanalarını, pompa sürücüsünü (inverter) ve projektör r�
 ## Ne yapar?
 
 - **Sulama:** Dört bölmeyi elle veya haftalık/döngüsel programlarla açar, pompanın hedef frekansını belirler.
-- **Emniyet:** Acil durdurma veya basınç sınırının aşılması halinde cihaza `FORCE_STOP` döner. Tahliye modunda motor çalıştırılmadan seçili vana açılır.
+- **Emniyet:** Acil durdurma veya basınç sınırının aşılması halinde cihaza `FORCE_STOP` döner. Basınç düşse de sistem panelden yeniden başlatılana kadar kapalı kalır. Tahliye modunda motor çalıştırılmadan seçili vana açılır.
 - **Işık kontrolü:** Projektör rölelerini elle veya hareket sensörleriyle açar.
 - **Rüzgâr ölçümü:** Rüzgâr hızını kaydeder, tahmini türbin üretimini ve istatistikleri gösterir.
 - **Yönetim:** Vana, program, röle, sensör ve kullanıcı kayıtları yönetim panelinden düzenlenir.
@@ -51,7 +51,7 @@ npm run build
 php artisan serve
 ```
 
-Yönetici kullanıcı oluşturmak için `php artisan make:filament-user` çalıştırın, ardından kullanıcının `is_admin` alanını açın. `DatabaseSeeder` yalnızca yerel geliştirme içindir; canlı ortamda çalıştırmayın.
+İlk yönetici hesabı için `.env` dosyasında `ADMIN_EMAIL` ve `ADMIN_PASSWORD` değerlerini doldurup `php artisan db:seed` çalıştırın. Biri boşsa hesap oluşturulmaz; aynı e-postayla kayıtlı hesap değiştirilmez. Seeder vana durumlarını, sistem modunu, acil durdurmayı ve sınır değerlerini de başlangıç haline döndürür; bu yüzden çalışan bir sistemde kullanmayın.
 
 `npm run build` yazı tipini internetten indirir, bu nedenle ağ bağlantısı ister.
 
@@ -65,6 +65,7 @@ Yönetici kullanıcı oluşturmak için `php artisan make:filament-user` çalı�
 | `IRRIGATION_DEFAULT_TARGET_HZ` | Otomatik mod frekansı (Hz) | `50.0` |
 | `IRRIGATION_MANUAL_TARGET_HZ` | Manuel mod frekansı (Hz) | `45.0` |
 | `IRRIGATION_MAX_TARGET_HZ` | Frekans üst sınırı (Hz) | `55.0` |
+| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | Seeder'ın açacağı ilk yönetici hesabı | boş |
 | `RELAY_COUNT` / `RELAY_SENSOR_COUNT` | Röle ve hareket sensörü sayısı | `8` / `2` |
 
 Basınç sınırı ve mod frekansları ilk açılışta veritabanına yazılır; sonrasında panelden kaydedilen değer geçerlidir.
@@ -75,13 +76,13 @@ Anahtar ve şifreleri depoya eklemeyin, yalnızca `.env` dosyasında tutun.
 
 Sulama ve röle uçları anahtarı `X-Device-Token` başlığında bekler. Eksik veya yanlış anahtar `403` alır. Anahtar tanımlanmamışsa istekler yalnızca canlı olmayan ortamda kabul edilir.
 
-Ortak yanıtlar: hatalı veri `422`, yanlış HTTP metodu `405`, istek sınırının aşılması `429` (IP başına dakikada 60 istek).
+Ortak yanıtlar: hatalı veri `422`, yanlış HTTP metodu `405`, istek sınırının aşılması `429` (IP başına dakikada 60 istek; sulama ucunun sınırı diğer uçlardan ayrıdır).
 
 ### `POST /api/v1/irrigation/sync`
 
 | Alan | Tür | Zorunlu | Aralık |
 | --- | --- | --- | --- |
-| `pressure_bar` | sayı | evet | 0–16 bar |
+| `pressure_bar` | sayı | evet | en az 0 bar; 16 bar üstü her zaman basınç kapanmasıdır |
 | `temperature_celsius` | sayı / null | hayır | −40–85 °C |
 | `humidity_percent` | sayı / null | hayır | 0–100 % |
 | `inverter_hz` | sayı | evet | 0–80 Hz |
@@ -113,6 +114,8 @@ Yanıt (`200`):
 - `set_valves`: vana numarası sırasıyla açık/kapalı durumları
 - `shutdown_reason`: `emergency_stop`, `pressure_limit` veya `null`
 - `active_schedule`: çalışan program yoksa `null`
+
+Basınç kapanmasında cihaz, ölçüm normale dönse bile panelden yeniden başlatılana kadar `FORCE_STOP` ve `pressure_limit` alır. Tahliye modu istisnadır: `target_hz` 0 kalır, yalnızca tahliye vanası açılır.
 
 ### `POST /api/v1/relay/sync`
 
